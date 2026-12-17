@@ -9,6 +9,34 @@ When adding an issue, record its symptom, evidence, cause where known, fix or
 workaround, and regression coverage. Add the game build and platform when known;
 do not infer a Lua version or engine limit from a single failure.
 
+## Build 40464 compatibility audit
+
+**Checked against installed Linux preview build 40464 on 2026-12-17 (Steam build 27439096).**
+
+The first game-source validation failed with `attempt to call a nil value (method
+'onUnmount')` in the shipped `TileElement` recipe. This was a host test failure:
+the recipe now registers callout cleanup through `react.onUnmount`, which the
+native-context stand-in did not implement. No Dark UI runtime change was needed.
+
+The React bridge stand-in now registers and dispatches unmount callbacks. Its Load
+Game regression checks changing icon counts, stable hook slots, no toolbar image
+tracking, and callout cleanup exactly once on unmount. The full validation script
+passes with this build's React, Teal compiler, and stylesheet parser. UI Tweaks'
+recipe composition, per-save storage, and settings persistence tests also pass.
+
+A separate host probe loaded the shipped palette and transparency resources:
+all 12 theme fields were recoloured and all 17 other fields preserved. It compiled
+the build-control rule with the shipped parser and checked its target against the
+stock stylesheet. Source inspection confirmed the toolbar targets, replacement
+loader, 13 native stylesheet fields, and GUI save-data APIs remain available.
+
+The existing 2026-12-17 `stdout.txt` identifies build 40464 and selects the staged
+Dark UI directory, whose content links to this checkout. The user reports no
+issues during play and clarified that the latest save load deliberately used
+Clear UI to test signal-icon replacement. Its active-mod list therefore describes
+that comparison session. No fresh in-game check was performed during this audit;
+individual styling/reset and save/reopen persistence flows were not specified.
+
 ## Embedded Lua lacks table.move
 
 **Confirmed in game on 2026-10-20; code fix and regression coverage added.**
@@ -127,9 +155,16 @@ Coverage: [compatibility tests](tests/ui_tweaks_compatibility_test.lua) and
   engine ceiling. Do not describe the reported stylesheet limitation as a
   confirmed numerical engine limit.
 - Signal icons are reported as unaffected by interface themes in
-  [the mod description](_metadata/description.html). Their cause and a fix remain
-  unresolved. Colours baked into textures and custom skins can also remain
-  unaffected by shared palette changes.
+  [the mod description](_metadata/description.html). Dark UI intentionally ships
+  no replacement signal textures while this issue remains unresolved. On
+  2026-12-17, the user tested Clear UI specifically to check texture replacement.
+  The installed Clear UI (mod.io 6428923, revision 1) does supply `signal_path_a`
+  and `signal_path_c` textures, including previews and `@2x` variants, under both
+  `content/signal` and `content/infrastructure/signal`. The user confirmed those
+  replacement icons did not appear in game on Linux preview build 40464. This
+  reproduces the existing signal-icon replacement issue with another theme;
+  the cause and a fix remain unresolved. Colours baked into textures and custom
+  skins can also remain unaffected by palette changes.
 
 ## Toolbar classes differ between mods
 

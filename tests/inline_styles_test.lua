@@ -377,7 +377,15 @@ local function setInputActionConfig(internals, action, config)
 	internals.inputActions[action] = config
 end
 local function newContext()
-	local context = { states = {}, handlers = {}, nodes = {}, stateCursor = 0, steps = {}, internals = {} }
+	local context = {
+		states = {},
+		handlers = {},
+		nodes = {},
+		stateCursor = 0,
+		steps = {},
+		unmountHandlers = {},
+		internals = {},
+	}
 	function context:getCurrentRecipeId()
 		return self.recipeId
 	end
@@ -421,6 +429,16 @@ local function newContext()
 	end
 	function context:onStep(handler)
 		self.steps[#self.steps + 1] = handler
+	end
+	function context:onUnmount(handler)
+		self.unmountHandlers[#self.unmountHandlers + 1] = handler
+	end
+	function context:unmount()
+		local handlers = self.unmountHandlers
+		self.unmountHandlers = {}
+		for _, handler in ipairs(handlers) do
+			handler()
+		end
 	end
 	function context:checkRecipeMatch(nodeId, expected)
 		local node = assert(self.nodesById[nodeId], "Wrapped node belongs to another recipe context")
@@ -476,6 +494,7 @@ local function newContext()
 		self.nodes = {}
 		self.nodesById = {}
 		self.steps = {}
+		self.unmountHandlers = {}
 		self.internals = {}
 		_react.recipes[recipeId](self, props)
 		reactEnvironment._reactDoExecuteJoins()
@@ -572,9 +591,26 @@ local tilelist = gameSource.load(
 	}, { __index = _G })
 )
 local tileContext = newContext()
+local closedCallouts = 0
+local calloutApi = {
+	close = function(reference)
+		assert(type(reference.get) == "function", "TileElement lost its callout node reference")
+		closedCallouts = closedCallouts + 1
+	end,
+}
+local calloutContainer = {
+	getApi = function()
+		return calloutApi
+	end,
+}
 local tileParams = {
 	title = "Savegame regression",
 	infoIcons = {},
+	calloutContainerRef = {
+		get = function()
+			return calloutContainer
+		end,
+	},
 	createButtons = function()
 		return { builtin.Button({ content = builtin.Component({}) }) }
 	end,
@@ -597,7 +633,12 @@ for _, iconCount in ipairs({ 0, 3, 1, 0, 2, 0 }) do
 	)
 	tileStateCount = #tileContext.states
 end
-print("Dark UI Load Game TileElement regression test passed (shipped recipe; changing icon counts)")
+assert(closedCallouts == 0, "TileElement unmounted during a render")
+tileContext:unmount()
+assert(closedCallouts == 1, "TileElement did not close its callout on unmount")
+tileContext:unmount()
+assert(closedCallouts == 1, "TileElement repeated its unmount callback")
+print("Dark UI Load Game TileElement regression test passed (shipped recipe; changing icon counts; unmount)")
 
 local imageHandles = setmetatable({}, { __mode = "k" })
 local imageLifetimeRecipe = toolbarRecipes.ModToolbarIconProbe
